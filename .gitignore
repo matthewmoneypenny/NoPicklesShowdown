@@ -1,4 +1,6 @@
-# virtual environment - machine specific, rebuilt from requirements.txt
+# file originally created by Claude
+
+# virtual environment - machine specific
 .venv/
 venv/
 

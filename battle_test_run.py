@@ -12,8 +12,8 @@ from poke_env.player import SimpleHeuristicsPlayer
 
 async def main():
     player_1 = monte_carlo_bot(max_concurrent_battles=1)
-    #player_2 = MaxBasePowerPlayer(max_concurrent_battles=1)
-    player_2 = SimpleHeuristicsPlayer(max_concurrent_battles=1)
+    player_2 = MaxBasePowerPlayer(max_concurrent_battles=1)
+    #player_2 = SimpleHeuristicsPlayer(max_concurrent_battles=1)
 
     await player_1.battle_against(player_2, n_battles=1000)
 

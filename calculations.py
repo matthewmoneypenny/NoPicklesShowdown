@@ -91,7 +91,7 @@ def damage(battle, attacking_mon, defending_mon, move):
 
     level = attacking_mon.level
 
-    if random.random() > move.accuracy:
+    if (random.randrange(100) + 1) / 100 > move.accuracy:
         '''MISS'''
         return 0 # if statement checking for miss in main bot function
         

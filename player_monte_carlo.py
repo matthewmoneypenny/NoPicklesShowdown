@@ -147,33 +147,64 @@ class monte_carlo_bot(Player):
         my_active = future_sets[0][self.base_lookup(battle.active_pokemon.species)]
         opp_active = future_sets[1][self.base_lookup(battle.opponent_active_pokemon.species)]
 
-        health = 0
-        field_state = 0
+        # remaining mons
 
-        # fainted mon scoring
+        "Fainted mon scoring"
+
+        remaining_mons = 0
 
         for mon in future_sets[0].values():
             if mon.hp <= 0:
-                health -= 100
+                remaining_mons -= 100
             else:    
-                health += 100 * (mon.hp / mon.stats["hp"])
+                remaining_mons += 100 * (mon.hp / mon.stats["hp"])
 
         for mon in future_sets[1].values():
             if mon.hp <= 0:
-                health += 100
+                remaining_mons += 100
             else:
-                health -= 100 * (mon.hp / mon.stats["hp"])
+                remaining_mons -= 100 * (mon.hp / mon.stats["hp"])
 
-        # speed check
 
-        # speed or boosted speed halved when paralyzed?
+        # active matchup
+
+        "Speed check"
+
+        speed_check = 0
 
         if boost_stats(my_active)["spe"] > boost_stats(opp_active)["spe"]:
-            field_state += 50
+            speed_check += 40
         elif boost_stats(my_active)["spe"] < boost_stats(opp_active)["spe"]:
-            field_state -= 50
+            speed_check -= 40
+
+        "Type check"
+
+        type_check = 0
+
+        for move in my_active.moveset:
+            move = move.order
+            if move.type.name in opp_active.weakness:
+                type_check = 20
+
+        for move in opp_active.moveset:
+            if move.type.name in my_active.weakness:
+                type_check = - 20
+
+        if type_check > 0:
+            if speed_check > 0:
+                type_check * 1.2
+
+        if type_check < 0:
+            if speed_check < 0:
+                type_check * 1.2        
+
+        "Total active matchup"
+
+        active_matchup = speed_check + type_check
+    
+        # final evaluation formula
             
-        score = health + field_state
+        score = remaining_mons + active_matchup
 
         return score
 
@@ -228,6 +259,9 @@ class monte_carlo_bot(Player):
 
         for mon in battle.opponent_team.values():
             self.state.sets[OPP][self.base_lookup(mon.species)].hp = mon.current_hp_fraction * self.state.sets[OPP][self.base_lookup(mon.species)].stats["hp"]
+
+        self.state.active[ME] = self.base_lookup(battle.active_pokemon)
+        self.state.active[OPP] = self.base_lookup(battle.opponent_active_pokemon)
 
         return
 
