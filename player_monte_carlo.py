@@ -42,7 +42,10 @@ class monte_carlo_bot(Player):
                 type_2 = self.WEAKNESS_CHART[mon.type_2.name]
                 weakness = {type: type_1[type] * type_2[type] for type in type_1}
 
-            self.state.sets[ME][BASE_FORMS.get(mon.species, mon.species)] = BattleMon.create_BattleMon(mon, weakness, mon.moves, ME)
+            movelist = list(mon.moves.values())
+            movelist = tuple(movelist)
+
+            self.state.sets[ME][BASE_FORMS.get(mon.species, mon.species)] = BattleMon.create_BattleMon(mon, weakness, movelist, ME)
 
         self.state.battle_tag = battle.battle_tag 
 
@@ -67,17 +70,28 @@ class monte_carlo_bot(Player):
 
             move_list = battle.valid_orders # create_order(move, terastallize = True for Tera)... Also battle.force_switch and battle.trapped are booleans to check for
             
-            opp_action = random.choice(opp_active.moveset)
 
             if not move_list:
                 return self.choose_random_move(battle)
 
             highest_score = float("-inf")
+
             for action in move_list:
 
-                action_evaluation = self.simulate(battle, action, opp_action, my_active, opp_active)
-                if action_evaluation > highest_score:
-                    highest_score = action_evaluation
+                x = 0
+                action_evaluation_sum = 0
+
+                while x < 100:
+
+                    opp_action = random.choice(opp_active.moveset)
+                    action_evaluation = self.simulate(battle, action, opp_action, my_active, opp_active)
+                    action_evaluation_sum += action_evaluation
+                    x = x + 1
+
+                action_evaluation_average = action_evaluation_sum / 10
+
+                if action_evaluation_average > highest_score:
+                    highest_score = action_evaluation_average
                     best_action = action
             
             # best_action = max(evaluation, key=evaluation.get)      
@@ -86,7 +100,8 @@ class monte_carlo_bot(Player):
             traceback.print_exc()
             self.error_count = getattr(self, "error_count", 0) + 1
             return self.choose_random_move(battle)
-
+        
+        print(battle.turn)
         return best_action
     
 
@@ -182,21 +197,23 @@ class monte_carlo_bot(Player):
         type_check = 0
 
         for move in my_active.moveset:
-            move = move.order
-            if move.type.name in opp_active.weakness:
-                type_check = 20
+            if opp_active.weakness[move.type.name] >= 2.0 and move.base_power > 0:
+                type_check += 20
+                break
 
         for move in opp_active.moveset:
-            if move.type.name in my_active.weakness:
-                type_check = - 20
+            if my_active.weakness[move.type.name] >= 2.0 and move.base_power > 0:
+                type_check -= 20
+                break
 
         if type_check > 0:
             if speed_check > 0:
-                type_check * 1.2
+                type_check *= 1.2
+                
 
         if type_check < 0:
             if speed_check < 0:
-                type_check * 1.2        
+                type_check *= 1.2        
 
         "Total active matchup"
 
