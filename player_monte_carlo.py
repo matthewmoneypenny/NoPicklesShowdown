@@ -69,7 +69,19 @@ class monte_carlo_bot(Player):
             opp_active = self.state.sets[OPP][self.base_lookup(battle.opponent_active_pokemon.species)]
 
             move_list = battle.valid_orders # create_order(move, terastallize = True for Tera)... Also battle.force_switch and battle.trapped are booleans to check for
-            
+
+            if battle.force_switch:
+                opp_possible_moves = list([None])
+            else:
+                opp_possible_moves = list(opp_active.moveset)
+
+                for mon in self.state.sets[OPP].values():
+
+                    if mon.hp > 0:
+                        if mon is not opp_active:
+                            opp_possible_moves.append(mon)
+
+            opp_possible_moves = tuple(opp_possible_moves)
 
             if not move_list:
                 return self.choose_random_move(battle)
@@ -83,12 +95,12 @@ class monte_carlo_bot(Player):
 
                 while x < 100:
 
-                    opp_action = random.choice(opp_active.moveset)
+                    opp_action = random.choice(opp_possible_moves)
                     action_evaluation = self.simulate(battle, action, opp_action, my_active, opp_active)
                     action_evaluation_sum += action_evaluation
                     x = x + 1
 
-                action_evaluation_average = action_evaluation_sum / 10
+                action_evaluation_average = action_evaluation_sum / 100
 
                 if action_evaluation_average > highest_score:
                     highest_score = action_evaluation_average
@@ -109,11 +121,11 @@ class monte_carlo_bot(Player):
 
         my_action = my_order.order
         
-        if isinstance(my_order, BattleMon):
-            self.do_switch(battle, my_order, opp_action, my_active, opp_active)  
+        actives = self.do_switch(my_action, opp_action, my_active, opp_active)
 
-        #elif isinstance(opp_action, Pokemon):
-            #self.do_switch(battle, my_action, opp_action, my_order, opp_active)  
+        if actives:
+            my_active = actives[ME]
+            opp_active = actives[OPP]
 
         future_my_sets = dict()
         future_opp_sets = dict()
@@ -146,7 +158,7 @@ class monte_carlo_bot(Player):
             defender.hp = defender.hp - damage_dealt # this is the mon who just defended's hp
 
             if defender.hp <= 0: # if next attacker is dead, no need to calc damage again
-                return self.evaluate(battle, future_sets)
+                return self.evaluate(battle, future_sets, my_active, opp_active)
 
             # phase two of the turn
 
@@ -155,12 +167,12 @@ class monte_carlo_bot(Player):
             damage_dealt = damage(battle, defender, attacker, second_action)
             attacker.hp = attacker.hp - damage_dealt
 
-        return self.evaluate(battle, future_sets)
+        return self.evaluate(battle, future_sets, my_active, opp_active)
 
-    def evaluate(self, battle, future_sets):
+    def evaluate(self, battle, future_sets, my_active, opp_active):
 
-        my_active = future_sets[0][self.base_lookup(battle.active_pokemon.species)]
-        opp_active = future_sets[1][self.base_lookup(battle.opponent_active_pokemon.species)]
+        my_active = future_sets[ME][self.base_lookup(my_active.species)]
+        opp_active = future_sets[OPP][self.base_lookup(opp_active.species)]
 
         # remaining mons
 
@@ -168,66 +180,72 @@ class monte_carlo_bot(Player):
 
         remaining_mons = 0
 
-        for mon in future_sets[0].values():
+        for mon in future_sets[ME].values():
             if mon.hp <= 0:
                 remaining_mons -= 100
             else:    
-                remaining_mons += 100 * (mon.hp / mon.stats["hp"])
+                remaining_mons += 150 * (mon.hp / mon.stats["hp"])
 
-        for mon in future_sets[1].values():
+        for mon in future_sets[OPP].values():
             if mon.hp <= 0:
                 remaining_mons += 100
             else:
-                remaining_mons -= 100 * (mon.hp / mon.stats["hp"])
+                remaining_mons -= 150 * (mon.hp / mon.stats["hp"])
 
 
         # active matchup
 
-        "Speed check"
+        "Alive mons check"
 
-        speed_check = 0
+        if my_active.hp <= 0 or opp_active.hp <= 0:
+            active_matchup = 0
+        else:
 
-        if boost_stats(my_active)["spe"] > boost_stats(opp_active)["spe"]:
-            speed_check += 40
-        elif boost_stats(my_active)["spe"] < boost_stats(opp_active)["spe"]:
-            speed_check -= 40
+            "Speed check"
 
-        "Type check"
+            speed_check = 0
 
-        type_check = 0
+            if boost_stats(my_active)["spe"] > boost_stats(opp_active)["spe"]:
+                speed_check += 20
+            elif boost_stats(my_active)["spe"] < boost_stats(opp_active)["spe"]:
+                speed_check -= 20
 
-        for move in my_active.moveset:
-            if opp_active.weakness[move.type.name] >= 2.0 and move.base_power > 0:
-                type_check += 20
-                break
+            "Type check"
 
-        for move in opp_active.moveset:
-            if my_active.weakness[move.type.name] >= 2.0 and move.base_power > 0:
-                type_check -= 20
-                break
+            type_check = 0
 
-        if type_check > 0:
-            if speed_check > 0:
-                type_check *= 1.2
-                
+            for move in my_active.moveset:
+                if opp_active.weakness[move.type.name] >= 2.0 and move.base_power > 0:
+                    type_check += 20
+                    break
 
-        if type_check < 0:
-            if speed_check < 0:
-                type_check *= 1.2        
+            for move in opp_active.moveset:
+                if my_active.weakness[move.type.name] >= 2.0 and move.base_power > 0:
+                    type_check -= 20
+                    break
 
-        "Total active matchup"
+            if type_check > 0:
+                if speed_check > 0:
+                    type_check *= 1.2
+                    
 
-        active_matchup = speed_check + type_check
-    
+            if type_check < 0:
+                if speed_check < 0:
+                    type_check *= 1.2        
+
+            "Total active matchup"
+
+            active_matchup = speed_check + type_check
+        
         # final evaluation formula
-            
+                
         score = remaining_mons + active_matchup
 
         return score
 
     def do_switch(self, my_action, opp_action, my_active, opp_active):
 
-        if isinstance(my_action, BattleMon):
+        if isinstance(my_action, Pokemon):
             if isinstance(opp_action, BattleMon):
                 if my_active.stats["spe"] > opp_active.stats["spe"]: # Need to add trick room check
                     my_active = self.state.sets[ME][self.base_lookup(my_action.species)]
@@ -241,7 +259,7 @@ class monte_carlo_bot(Player):
         elif isinstance(opp_action, BattleMon):
             opp_active = self.state.sets[OPP][self.base_lookup(opp_action.species)]
 
-        return
+        return (my_active, opp_active)
 
     def refresh(self, battle):
 
@@ -277,8 +295,8 @@ class monte_carlo_bot(Player):
         for mon in battle.opponent_team.values():
             self.state.sets[OPP][self.base_lookup(mon.species)].hp = mon.current_hp_fraction * self.state.sets[OPP][self.base_lookup(mon.species)].stats["hp"]
 
-        self.state.active[ME] = self.base_lookup(battle.active_pokemon)
-        self.state.active[OPP] = self.base_lookup(battle.opponent_active_pokemon)
+        self.state.active[ME] = self.base_lookup(battle.active_pokemon.species)
+        self.state.active[OPP] = self.base_lookup(battle.opponent_active_pokemon.species)
 
         return
 
